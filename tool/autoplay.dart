@@ -1,5 +1,7 @@
 // The game playing itself on a real device, with frame times: flutter run --profile -t tool/autoplay.dart
-// ignore_for_file: avoid_print, invalid_use_of_visible_for_testing_member
+// Each line also goes to tmp/autoplay.txt in the app's container, since release builds may not print.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Page;
@@ -11,6 +13,12 @@ import 'package:roomlore/store.dart';
 import 'package:roomlore/ui/play.dart';
 import 'package:roomlore/ui/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+final _log = File('${Directory.systemTemp.path}/autoplay.txt');
+void say(String line) {
+  debugPrint(line);
+  _log.writeAsStringSync('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
+}
 
 Element? find(bool Function(Widget) test) {
   Element? hit;
@@ -51,7 +59,7 @@ Future<bool> tap(Pattern label) async {
     }
     await wait(150);
   }
-  print('AUTOPLAY missing: $label');
+  say('AUTOPLAY missing: $label');
   return false;
 }
 
@@ -60,17 +68,18 @@ void report(String what) {
   if (_times.isEmpty) return;
   double at(List<int> v, double q) => (v..sort())[(q * (v.length - 1)).round()] / 1000;
   final ui = [for (final f in _times) f.buildDuration.inMicroseconds], gpu = [for (final f in _times) f.rasterDuration.inMicroseconds];
-  print('AUTOPLAY $what: ${_times.length} frames, build p50 ${at(ui, .5)} p99 ${at(ui, .99)} ms, raster p50 ${at(gpu, .5)} p99 ${at(gpu, .99)} ms');
+  say('AUTOPLAY $what: ${_times.length} frames, build p50 ${at(ui, .5)} p99 ${at(ui, .99)} ms, raster p50 ${at(gpu, .5)} p99 ${at(gpu, .99)} ms');
   _times.clear();
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _log.writeAsStringSync('');
   SharedPreferences.setMockInitialValues({}); // the player's own save is left alone
   final store = Store(await SharedPreferences.getInstance()), sound = Sound(store);
-  FlutterError.onError = (d) => print('AUTOPLAY ERROR ${d.exceptionAsString()}');
+  FlutterError.onError = (d) => say('AUTOPLAY ERROR ${d.exceptionAsString()}');
   PlatformDispatcher.instance.onError = (e, s) {
-    print('AUTOPLAY ERROR $e\n$s');
+    say('AUTOPLAY ERROR $e\n$s');
     return true;
   };
   sound.init().ignore();
@@ -102,7 +111,7 @@ Future<void> main() async {
       await drag(at(a), at(b));
       await wait(40);
     }
-    print('AUTOPLAY level ${l + 1} won, tries $tries, moves left ${s.moves}');
+    say('AUTOPLAY level ${l + 1} won, tries $tries, moves left ${s.moves}');
     report('level ${l + 1}');
     await wait(900);
     await tap('Back to the room');
@@ -115,7 +124,7 @@ Future<void> main() async {
     }
     report('decorating');
     if (store.finished(0)) {
-      print('AUTOPLAY room finished, coins ${store.coins}');
+      say('AUTOPLAY room finished, coins ${store.coins}');
       await wait(1200);
       await tap('Lovely');
       await tap('Next');
@@ -126,7 +135,7 @@ Future<void> main() async {
     await tap('Close');
   }
   await wait(1500);
-  print('AUTOPLAY done: level ${store.level}, coins ${store.coins}, told ${store.told}');
+  say('AUTOPLAY done: level ${store.level}, coins ${store.coins}, told ${store.told}');
 }
 
 int costs0(Store s) => const [100, 100, 120, 120, 130, 130, 150, 150][s.styles(0).indexWhere((x) => x == 3).clamp(0, 7)];
